@@ -176,7 +176,9 @@ export const getMeals = (date = todayKey()) => {
   const day = { ...emptyDay(), ...(saved && typeof saved === "object" ? saved : {}) };
   // Guard against damaged saved data: each meal must be a list of valid entries
   for (const m of MEAL_TYPES) {
-    day[m] = Array.isArray(day[m]) ? day[m].filter((e) => e && e.foodId) : [];
+    day[m] = Array.isArray(day[m])
+  ? day[m].filter((e) => e && (e.foodId || e.customName))
+  : [];
   }
   return day;
 };
@@ -197,6 +199,25 @@ export const addMealEntry = (meal, foodId, servings, date = todayKey()) => {
   };
   day[meal] = [...day[meal], entry];
   day.skipped = { ...day.skipped, [meal]: false };
+  return saveDay(date, day);
+};
+export const addCustomMealEntry = (
+  meal,
+  customName,
+  date = todayKey()
+) => {
+  const day = getMeals(date);
+
+  const entry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    customName: customName.trim(),
+    servings: 1,
+    nutritionAvailable: false,
+  };
+
+  day[meal] = [...day[meal], entry];
+  day.skipped = { ...day.skipped, [meal]: false };
+
   return saveDay(date, day);
 };
 

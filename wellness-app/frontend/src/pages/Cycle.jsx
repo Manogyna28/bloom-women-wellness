@@ -35,6 +35,7 @@ import {
   deletePeriodApi,
   getSymptomsApi,
   saveSymptomsApi,
+  predictMenstrualPhaseApi,
 } from "../lib/api.js";
 
 
@@ -227,6 +228,13 @@ function AddPeriodForm({ today, onAdd }) {
 
 /* ---------- page ---------- */
 
+  const phaseExplanations = {
+  Menstrual: "Your prediction indicates the menstrual phase.",
+  Follicular: "Your prediction indicates the follicular phase.",
+  Fertility: "Your prediction indicates the fertility phase. This does not confirm ovulation.",
+  Luteal: "Your prediction indicates the luteal phase."
+};
+
 export default function Cycle() {
   const account = getAccount();
   const profile = getProfile() || {};
@@ -236,6 +244,9 @@ export default function Cycle() {
 
 const [periods, setPeriods] = useState([]);
 const [symptoms, setSymptoms] = useState({});
+const [prediction, setPrediction] = useState("");
+const [predictionLoading, setPredictionLoading] = useState(false);
+const [predictionError, setPredictionError] = useState("");
 const [loadingRecords, setLoadingRecords] = useState(true);
 const [recordsError, setRecordsError] = useState("");
 useEffect(() => {
@@ -297,9 +308,11 @@ useEffect(() => {
   /* ----- helpers ----- */
 
   const pickDay = (ds) => {
-    setSelected(ds);
-    setPanelEditing(false);
-  };
+  setSelected(ds);
+  setPanelEditing(false);
+  setPrediction("");
+  setPredictionError("");
+};
 
   // The period (if any) that a given day belongs to
   const periodAt = (ds) =>
@@ -335,17 +348,34 @@ useEffect(() => {
   }, [month]);
 
   const cellClass = (ds) => {
-    const st = dayStatus(ds);
-    let cls = "text-slate-600 hover:bg-lav-50";
-    if (st === "start") cls = "bg-rose-500 text-white font-semibold";
-    else if (st === "recorded") cls = "bg-rose-400 text-white";
-    else if (st === "assumed") cls = "bg-rose-200 text-rose-700";
-    else if (st === "predicted")
-      cls = "border-2 border-dashed border-rose-300 bg-rose-50 text-rose-500";
-    else if (ds === today) cls = "border border-lav-300 font-bold text-lav-600";
-    if (ds === selected) cls += " ring-2 ring-lav-500 ring-offset-1";
-    return cls;
-  };
+  const st = dayStatus(ds);
+  let cls = "text-slate-600 hover:bg-lav-50";
+
+  if (st === "start") {
+    cls = "bg-rose-500 text-white font-semibold";
+  } else if (st === "recorded") {
+    cls = "bg-rose-400 text-white";
+  } else if (st === "assumed") {
+    cls = "bg-rose-200 text-rose-700";
+  } else if (st === "predicted") {
+    cls = "border-2 border-dashed border-rose-300 bg-rose-50 text-rose-500";
+  } else {
+    const phaseInfo = getPhase(periods, ds);
+
+    if (phaseInfo?.key === "follicular") {
+      cls = "bg-green-100 text-green-700";
+    } else if (phaseInfo?.key === "ovulation") {
+      cls = "bg-amber-100 text-amber-700";
+    } else if (phaseInfo?.key === "luteal") {
+      cls = "bg-purple-100 text-purple-700";
+    }
+  }
+
+  if (ds === selected) cls += " ring-2 ring-lav-500 ring-offset-1";
+  if (ds === today) cls += " font-bold";
+
+  return cls;
+};
 
   /* ----- actions (edit, delete, add) ----- */
 
@@ -498,6 +528,8 @@ useEffect(() => {
 
     const updatedSymptoms = await saveSymptomsApi(token, ds, current);
     setSymptoms(updatedSymptoms);
+    setPrediction("");
+setPredictionError("");
   } catch (error) {
     setRecordsError(error.message || "Could not save symptoms.");
   }
@@ -508,6 +540,41 @@ useEffect(() => {
   const pAt = periodAt(selected);
   const endCandidate = periodForEnd(selected);
   const selectedSymptoms = symptoms[selected] || {};
+const predictPhase = async () => {
+  const mlSymptoms = {
+    cramps_ord: selectedSymptoms.cramps || 0,
+    headaches_ord: selectedSymptoms.headache || 0,
+    fatigue_ord: selectedSymptoms.fatigue || 0,
+    bloating_ord: selectedSymptoms.bloating || 0,
+    moodswing_ord: selectedSymptoms.moodswings || 0,
+    sorebreasts_ord: selectedSymptoms.tender || 0,
+    foodcravings_ord: selectedSymptoms.cravings || 0,
+  };
+
+  if (Object.values(mlSymptoms).every((value) => value === 0)) {
+    setPredictionError("Please log at least one supported symptom before predicting.");
+    setPrediction("");
+    return;
+  }
+
+  try {
+    setPredictionLoading(true);
+    setPredictionError("");
+    setPrediction("");
+
+    const result = await predictMenstrualPhaseApi(mlSymptoms);
+
+if (result.predicted_phase) {
+  setPrediction(result.predicted_phase);
+} else {
+  setPredictionError("No phase prediction was returned.");
+}
+  } catch (error) {
+    setPredictionError(error.message || "Could not predict the menstrual phase.");
+  } finally {
+    setPredictionLoading(false);
+  }
+};
 
   const symptomCounts = useMemo(() => {
     const counts = {};
@@ -777,6 +844,90 @@ useEffect(() => {
                 Tap a symptom to add it. Tap again to raise how strong it is (mild, moderate,
                 strong), and once more to remove it. All optional.
               </p>
+              <div className="mt-5 space-y-4">
+
+  {/* Calendar-Based Phase */}
+  <div className="rounded-2xl bg-rose-50 p-4">
+    <h3 className="font-semibold text-rose-700">
+      Calendar-Based Phase
+    </h3>
+
+    <p className="mt-1 text-sm text-slate-500">
+      Estimated using your recorded period dates.
+    </p>
+
+  <p className="mt-2 text-lg font-bold text-rose-600">
+  {phase
+    ? phases[phase.key]?.label || phase.key
+    : "Not enough cycle data"}
+</p>
+  </div>
+
+  {/* AI-Based Phase */}
+  <div className="rounded-2xl bg-lav-50 p-4">
+    <h3 className="font-semibold text-lav-700">
+      AI Menstrual Phase Prediction
+    </h3>
+
+    <p className="mt-1 text-sm text-slate-500">
+      Prediction based on your logged symptoms.
+    </p>
+
+    <button
+      onClick={predictPhase}
+      disabled={predictionLoading || selectedIsFuture}
+      className="mt-3 rounded-full bg-rose-500 px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+    >
+      {predictionLoading ? "Predicting..." : "Predict Menstrual Phase"}
+    </button>
+
+    {predictionError && (
+      <p className="mt-3 text-sm text-rose-600">
+        {predictionError}
+      </p>
+    )}
+
+    
+{prediction && (
+  <div className="mt-4 rounded-2xl border border-lav-100 bg-white p-4 shadow-sm">
+    <div className="flex items-center gap-2">
+      <span className="grid h-10 w-10 place-items-center rounded-xl bg-rose-100 text-xl">
+        🌸
+      </span>
+      <div>
+        <p className="text-xs font-medium text-slate-400">
+          AI PREDICTED PHASE
+        </p>
+        <p className="text-xl font-bold text-rose-600">
+          {prediction}
+        </p>
+      </div>
+    </div>
+
+    <div className="mt-4 rounded-xl bg-lav-50 p-3">
+      <p className="text-sm font-semibold text-lav-700">
+        What this means
+      </p>
+      <p className="mt-1 text-sm text-slate-600">
+        {phaseExplanations[prediction] ||
+          "Your symptoms were processed by the AI model to estimate a menstrual phase."}
+      </p>
+    </div>
+
+    <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+      <Info size={15} />
+      Model accuracy during testing: 62.86%
+    </div>
+
+    <p className="mt-3 text-xs text-slate-400">
+      This is an experimental prediction based on logged symptoms.
+      It is not a medical diagnosis or a reliable fertility prediction.
+    </p>
+  </div>
+)}
+  </div>
+
+</div>
             </>
           )}
         </div>
@@ -885,39 +1036,45 @@ useEffect(() => {
             })}
           </div>
 
-          <AddPeriodForm today={today} onAdd={addEarlier} />
+    
+<AddPeriodForm today={today} onAdd={addEarlier} />
 
-          <div className="mt-5 rounded-2xl bg-lav-50 p-4">
-            <p className="font-medium text-lav-600">Cycle summary</p>
-            {symptomCounts.length > 0 ? (
-              <>
-                <p className="mt-1 text-sm text-slate-500">
-                  Symptoms you've noted most often (across {loggedDays} logged day
-                  {loggedDays === 1 ? "" : "s"}):
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {symptomCounts.map((s) => (
-                    <span
-                      key={s.id}
-                      className="rounded-full bg-white px-3 py-1 text-sm font-medium text-slate-600"
-                    >
-                      {s.emoji} {s.label} · {s.n}
-                    </span>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <p className="mt-1 text-sm text-slate-500">
-                No symptoms logged yet. Tap a day on the calendar to add some.
-              </p>
-            )}
-            <p className="mt-3 text-xs text-slate-400">
-              Days with nothing recorded just mean nothing was logged, not that nothing
-              happened.
-            </p>
-          </div>
-        </div>
-      )}
+{/* Cycle Summary */}
+<div className="mt-5 rounded-2xl bg-lav-50 p-4">
+  <p className="font-medium text-lav-600">Cycle summary</p>
+
+  {symptomCounts.length > 0 ? (
+    <>
+      <p className="mt-1 text-sm text-slate-500">
+        Symptoms you've noted most often (across {loggedDays} logged day
+        {loggedDays === 1 ? "" : "s"}):
+      </p>
+
+      <div className="mt-2 flex flex-wrap gap-2">
+        {symptomCounts.map((s) => (
+          <span
+            key={s.id}
+            className="rounded-full bg-white px-3 py-1 text-sm font-medium text-slate-600"
+          >
+            {s.emoji} {s.label} · {s.n}
+          </span>
+        ))}
+      </div>
+    </>
+  ) : (
+    <p className="mt-1 text-sm text-slate-500">
+      No symptoms logged yet. Tap a day on the calendar to add some.
+    </p>
+  )}
+
+  <p className="mt-3 text-xs text-slate-400">
+    Days with nothing recorded just mean nothing was logged, not that nothing happened.
+  </p>
+</div>
+
+</div>
+)}
+
 
       {/* Gentle guidance */}
       <div className="rounded-3xl bg-white/70 p-5 text-sm text-slate-500">

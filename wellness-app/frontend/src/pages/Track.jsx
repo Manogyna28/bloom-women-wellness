@@ -208,158 +208,223 @@ function DayTiles({ days, range, render }) {
     </div>
   );
 }
-/* ---------- experimental sleep-quality estimate ---------- */
+/* ---------- experimental student sleep-quality estimate ---------- */
 
-const SLEEP_API = import.meta.env.VITE_SLEEP_API || "http://127.0.0.1:8001/predict";
-const LIMITS = {
-  age: [27, 59],
-  sleep: [5.8, 8.5],
-  activity: [30, 90],
-  stress: [3, 8],
+const SLEEP_API =
+  import.meta.env.VITE_API_URL
+    ? `${import.meta.env.VITE_API_URL}/predict-sleep-quality`
+    : "http://127.0.0.1:8000/predict-sleep-quality";
+
+const sleepQuestions = [
+  {
+    key: "difficulty_falling_asleep",
+    label: "How often do you have difficulty falling asleep?",
+    options: [
+      "Never",
+      "Rarely (1-2 times a week)",
+      "Sometimes (3-4 times a week)",
+      "Often (5-6 times a week)",
+      "Every night",
+    ],
+  },
+  {
+    key: "night_waking",
+    label: "How often do you wake up during the night and have trouble falling back asleep?",
+    options: [
+      "Never",
+      "Rarely (1-2 times a week)",
+      "Sometimes (3-4 times a week)",
+      "Often (5-6 times a week)",
+      "Every night",
+    ],
+  },
+  {
+    key: "screen_usage",
+    label: "How often do you use electronic devices before sleeping?",
+    options: [
+      "Never",
+      "Rarely (1-2 times a week)",
+      "Sometimes (3-4 times a week)",
+      "Often (5-6 times a week)",
+      "Every night",
+    ],
+  },
+  {
+    key: "academic_stress",
+    label: "How would you describe your stress related to academic workload?",
+    options: [
+      "No stress",
+      "Low stress",
+      "High stress",
+      "Extremely high stress",
+    ],
+  },
+];
+
+const initialSleepAnswers = {
+  difficulty_falling_asleep: "",
+  night_waking: "",
+  screen_usage: "",
+  academic_stress: "",
 };
-const outside = (v, [lo, hi]) => v < lo || v > hi;
 
-function PredictCard({ entry, accountAge }) {
-  const [age, setAge] = useState(/^\d+$/.test(String(accountAge ?? "")) ? String(accountAge) : "");
+function PredictCard({ sleepDuration, averageSleep }) {
+  const [answers, setAnswers] = useState(initialSleepAnswers);
   const [state, setState] = useState({ status: "idle" });
 
+  const updateAnswer = (key, value) => {
+    setAnswers((current) => ({ ...current, [key]: value }));
+    setState({ status: "idle" });
+  };
+
   const run = async () => {
-    const values = {
-      age: Number(age),
-      sleep_duration: entry.sleep,
-      physical_activity: entry.activity,
-      stress_level: entry.stress,
-    };
+    if (!sleepDuration) {
+      setState({
+        status: "unavailable",
+        message: "Please log your sleep duration in the Sleep tracker above first.",
+      });
+      return;
+    }
 
-    // Check ranges here first, so nothing is sent if the model can't handle it
-        const problems = [];
-    if (!age || outside(values.age, LIMITS.age))
-      problems.push(
-        age
-          ? `You entered age ${age}; this estimate needs 27 to 59.`
-          : "Enter your age (27 to 59) for this estimate."
-      );
-    if (!entry.sleep || outside(values.sleep_duration, LIMITS.sleep))
-      problems.push(
-        entry.sleep
-          ? `You logged ${entry.sleep} h of sleep; this needs 6 to 8 hours.`
-          : "Log your sleep above (6 to 8 hours)."
-      );
-    if (!entry.activity || outside(values.physical_activity, LIMITS.activity))
-      problems.push(
-        entry.activity
-          ? `You logged ${entry.activity} min of activity; this needs 30 to 90.`
-          : "Log your activity above (30 to 90 minutes)."
-      );
-    if (entry.stress == null || outside(values.stress_level, LIMITS.stress))
-      problems.push(
-        entry.stress == null
-          ? "Log your stress level above (3 to 8)."
-          : `You logged stress ${entry.stress}; this needs 3 to 8.`
-      );
+    const missing = Object.entries(answers)
+      .filter(([, value]) => !value)
+      .map(([key]) => key);
 
-    if (problems.length) {
-      setState({ status: "unavailable", problems });
+    if (missing.length) {
+      setState({
+        status: "unavailable",
+        message: "Please answer all questions to get an estimate.",
+      });
       return;
     }
 
     setState({ status: "loading" });
+
     try {
       const res = await fetch(SLEEP_API, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          age: values.age,
-          sleep_duration: values.sleep_duration,
-          physical_activity: values.physical_activity,
-          stress_level: values.stress_level,
+          ...answers,
+          sleep_duration: sleepDuration,
         }),
       });
+
       const data = await res.json();
+
       if (!res.ok) {
+        const detail = Array.isArray(data?.detail)
+          ? data.detail.map((item) => item.msg).join(", ")
+          : data?.detail;
         setState({
-          status: "unavailable",
-          problems: data?.detail?.problems || ["The estimate isn't available for these values."],
+          status: "error",
+          message: detail || "The sleep estimate could not be generated.",
         });
         return;
       }
+
       setState({ status: "done", result: data });
     } catch {
-      setState({ status: "error" });
+      setState({
+        status: "error",
+        message:
+          "Couldn't reach the sleep estimate service. Make sure the backend is running, then try again.",
+      });
     }
   };
 
-  const r = state.result;
-  const good = r?.prediction === "likely_good";
+  const result = state.result;
 
   return (
     <div className="card">
-      <p className="flex items-center gap-2 font-semibold text-slate-800">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-100 text-indigo-500">
           <Brain size={18} />
         </span>
-        Sleep quality estimate{" "}
+        <p className="font-semibold text-slate-800">Sleep quality estimate</p>
         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-600">
           Experimental
         </span>
-      </p>
-      <p className="mt-2 text-sm text-slate-500">
-        Uses the sleep, activity and stress you logged for this day, plus your age. Only these four
-        numbers are sent, and nothing is saved.
-      </p>
-
-      <div className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="text-sm text-slate-500">
-          Your age
-          <input
-            type="number"
-            min="1"
-            max="120"
-            value={age}
-            onChange={(e) => setAge(e.target.value)}
-            className="ml-2 w-20 rounded-xl border border-lav-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-lav-400"
-          />
-        </label>
-        <button
-          onClick={run}
-          disabled={state.status === "loading"}
-          className="btn-primary"
-        >
-          {state.status === "loading" ? "Checking…" : "Estimate"}
-        </button>
       </div>
 
+      <p className="mt-2 text-sm text-slate-500">
+        Answer these questions about your usual sleep habits. BLOOM will use
+        them to generate an experimental sleep-quality estimate.
+      </p>
+
+      <div className="mt-5 rounded-2xl bg-indigo-50 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm font-medium text-indigo-700">Average sleep from your tracker</span>
+          <span className="text-sm font-semibold text-indigo-700">
+            {averageSleep != null ? `${averageSleep} hours` : "Not logged yet"}
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-indigo-500">
+          This value is automatically used for your sleep estimate. You do not need to enter it again.
+        </p>
+      </div>
+
+      <div className="mt-5 grid gap-4 md:grid-cols-2">
+        {sleepQuestions.map((question) => (
+          <label key={question.key} className="block">
+            <span className="mb-2 block text-sm font-medium text-slate-700">
+              {question.label}
+            </span>
+            <select
+              value={answers[question.key]}
+              onChange={(e) => updateAnswer(question.key, e.target.value)}
+              className="w-full rounded-xl border border-lav-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-lav-400"
+            >
+              <option value="">Select an answer</option>
+              {question.options.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+
+      </div>
+
+      <button
+        onClick={run}
+        disabled={state.status === "loading" || !sleepDuration}
+        className="btn-primary mt-5"
+      >
+        {state.status === "loading" ? "Checking…" : "Estimate sleep quality"}
+      </button>
+
       {state.status === "done" && (
-        <div className={`mt-4 rounded-2xl p-4 ${good ? "bg-emerald-50" : "bg-amber-50"}`}>
-          <p className={`font-semibold ${good ? "text-emerald-600" : "text-amber-600"}`}>
-            {good ? "Likely good sleep quality" : "Likely lower sleep quality"}
+        <div className="mt-4 rounded-2xl bg-indigo-50 p-4">
+          <p className="font-semibold text-indigo-700">
+            Estimated sleep quality: {result.prediction}
           </p>
-          <p className="text-sm text-slate-500">
-            About {Math.round(r.estimated_confidence * 100)}% confidence from a small model.
+          <p className="mt-1 text-sm text-slate-500">
+            Model used: {result.model}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Model test accuracy: {Math.round(result.test_accuracy * 100)}%
+            (benchmark, not your personal confidence score).
           </p>
         </div>
       )}
 
       {state.status === "unavailable" && (
-        <div className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
-          <p className="font-medium">Not enough information for an estimate</p>
-          <ul className="mt-1 list-disc pl-5 text-slate-500">
-            {state.problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        </div>
+        <p className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-700">
+          {state.message}
+        </p>
       )}
 
       {state.status === "error" && (
         <p className="mt-4 rounded-2xl bg-rose-50 p-4 text-sm text-rose-600">
-          Couldn't reach the estimate service. Make sure it is running, then try again.
+          {state.message}
         </p>
       )}
 
       <p className="mt-3 text-xs text-slate-400">
-        Experimental educational estimate from a small dataset. Not medical advice and not a
-        diagnosis.
+        Experimental educational estimate from a small dataset. It is not
+        medical advice or a diagnosis.
       </p>
     </div>
   );
@@ -379,6 +444,25 @@ export default function Track() {
 
   const entry = { ...blank, ...(logs[selected] || {}) };
   const patch = (p) => setLogs(updateLog(selected, p));
+
+  // Use all saved sleep entries, not only the currently selected chart range.
+  const allSleepEntries = Object.values(logs)
+    .map((log) => Number(log?.sleep) || 0)
+    .filter((hours) => hours > 0);
+  const averageLoggedSleep = allSleepEntries.length
+    ? round1(mean(allSleepEntries))
+    : null;
+  const sleepDurationCategory = averageLoggedSleep == null
+    ? ""
+    : averageLoggedSleep < 4
+      ? "Less than 4 hours"
+      : averageLoggedSleep <= 5
+        ? "4-5 hours"
+        : averageLoggedSleep <= 7
+          ? "6-7 hours"
+          : averageLoggedSleep <= 8
+            ? "7-8 hours"
+            : "More than 8 hours";
 
   /* ----- chart data ----- */
 
@@ -793,7 +877,10 @@ export default function Track() {
           </button>
         )}
       </div>
-      <PredictCard entry={entry} accountAge={account?.age} />
+      <PredictCard
+        sleepDuration={sleepDurationCategory}
+        averageSleep={averageLoggedSleep}
+      />
 
       {/* Past entries */}
       <div className="card">

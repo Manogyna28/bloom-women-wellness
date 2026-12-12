@@ -1,0 +1,33 @@
+{
+    "version": "V2",
+    "dataset": "student_sleep_dataset.csv",
+    "gender_filter": "Female",
+    "records_used": 305,
+    "input_features": [
+        "1. What is your year of study?",
+        "3. How often do you have difficulty falling asleep at night?",
+        "4. On average, how many hours of sleep do you get on a typical day?",
+        "5. How often do you wake up during the night and have trouble falling back asleep?",
+        "6. How would you rate the overall quality of your sleep?",
+        "11. How often do you use electronic devices (e.g., phone, computer) before going to sleep?",
+        "12. How often do you consume caffeine (coffee, energy drinks) to stay awake or alert?",
+        "13. How often do you engage in physical activity or exercise?"
+    ],
+    "target": "14. How would you describe your stress levels related to academic workload?",
+    "classes": [
+        "Extremely high stress",
+        "High stress",
+        "Low stress",
+        "No stress"
+    ],
+    "selected_model": "Extra Trees",
+    "cv_folds": 4,
+    "cv_repeats": 5,
+    "cv_macro_f1_mean": 0.47901809714063265,
+    "cv_macro_f1_std": 0.13081442477935962,
+    "test_accuracy": 0.5245901639344263,
+    "test_macro_f1": 0.3449457661106553,
+    "baseline_accuracy": 0.47540983606557374,
+    "baseline_macro_f1": 0.16111111111111112,
+    "note": "Experimental academic workload stress estimate. Not a mental health diagnosis. Performance is limited by class imbalance and dataset size."
+}

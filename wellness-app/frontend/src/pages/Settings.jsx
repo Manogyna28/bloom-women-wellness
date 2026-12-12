@@ -19,6 +19,7 @@ import {
   getAccount,
   getProfile,
   getDefaultGoals,
+  getToken,
   updateAccount,
   updateProfile,
   exportAllData,
@@ -27,6 +28,7 @@ import {
 } from "../lib/storage.js";
 import { suggestGoals } from "../lib/goals.js";
 import { hasPin, setPin, clearPin } from "../lib/privacy.js";
+import { getExportApi, deleteTrackedDataApi, deleteAccountApi } from "../lib/api.js";
 
 /* ---------- small components ---------- */
 
@@ -193,6 +195,7 @@ export default function Settings() {
 
   const [name, setName] = useState(account.name || "");
   const [weight, setWeight] = useState(profile.weightKg ? String(profile.weightKg) : "");
+  const [yearOfStudy, setYearOfStudy] = useState(profile.yearOfStudy || profile.year_of_study || "");
   const [note, setNote] = useState("");
   const [confirm, setConfirm] = useState(null); // null | "tracked" | "account"
 
@@ -214,6 +217,11 @@ export default function Settings() {
     flash("Name saved");
   };
 
+  const saveYearOfStudy = () => {
+    changeProfile({ yearOfStudy });
+    flash("Year of study saved");
+  };
+
   const saveWeight = () => {
     if (weightInvalid) return;
     changeProfile({
@@ -228,26 +236,62 @@ export default function Settings() {
     flash("Goals reset to suggested");
   };
 
-  const download = () => {
-    const blob = new Blob([JSON.stringify(exportAllData(), null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "bloom-my-data.json";
-    a.click();
-    URL.revokeObjectURL(url);
+  const download = async () => {
+    try {
+      const local = exportAllData();
+      const token = getToken();
+      let remote = {};
+      if (token) remote = await getExportApi(token);
+
+      // Browser-only tracking (daily logs and meals) is retained while
+      // backend-owned cycle/symptom records are taken from the API.
+      const combined = {
+        ...local,
+        exportedOn: remote.exportedOn || local.exportedOn,
+        account: { ...(remote.account || {}), ...(local.account || {}) },
+        profile: remote.profile || local.profile || {},
+        logs: { ...(remote.logs || {}), ...(local.logs || {}) },
+        meals: { ...(remote.meals || {}), ...(local.meals || {}) },
+        periods: Array.isArray(remote.periods) ? remote.periods : (local.periods || []),
+        symptoms: remote.symptoms || local.symptoms || {},
+        dismissed: remote.dismissed || local.dismissed || {},
+      };
+
+      const blob = new Blob([JSON.stringify(combined, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "bloom-my-data.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      flash("Your Bloom data was exported successfully");
+    } catch (error) {
+      flash(error.message || "Could not export all account data. Please try again.");
+    }
   };
 
-  const wipeTracked = () => {
-    deleteTrackedData();
-    window.location.assign("/app");
+  const wipeTracked = async () => {
+    try {
+      const token = getToken();
+      if (token) await deleteTrackedDataApi(token);
+      deleteTrackedData();
+      window.location.assign("/app");
+    } catch (error) {
+      flash(error.message || "Could not delete tracked data.");
+    }
   };
 
-  const wipeAccount = () => {
-    deleteEverything();
-    window.location.assign("/");
+  const wipeAccount = async () => {
+    try {
+      const token = getToken();
+      if (token) await deleteAccountApi(token);
+      deleteEverything();
+      window.location.assign("/");
+    } catch (error) {
+      flash(error.message || "Could not delete your account.");
+    }
   };
 
   return (
@@ -282,6 +326,34 @@ export default function Settings() {
           </button>
         </div>
         <p className="text-sm text-slate-400">Age range: {account.age || "not set"}</p>
+        <div className="space-y-2">
+          <label htmlFor="year-of-study" className="block text-sm font-medium text-slate-700">
+            Select your year of study
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              id="year-of-study"
+              value={yearOfStudy}
+              onChange={(e) => setYearOfStudy(e.target.value)}
+              className="min-w-0 flex-1 rounded-xl border border-lav-200 bg-white px-4 py-2 outline-none focus:border-lav-400"
+            >
+              <option value="">Select your year of study</option>
+              <option value="First year">First year</option>
+              <option value="Second year">Second year</option>
+              <option value="Third year">Third year</option>
+              <option value="Fourth year">Fourth year</option>
+              <option value="Graduate student">Graduate student</option>
+            </select>
+            <button
+              type="button"
+              onClick={saveYearOfStudy}
+              disabled={!yearOfStudy}
+              className="rounded-full bg-lav-500 px-5 py-2 font-medium text-white transition hover:bg-lav-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Save
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Goals */}

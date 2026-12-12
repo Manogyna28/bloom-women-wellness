@@ -133,10 +133,13 @@ class SymptomsIn(BaseModel):
         return v
 
 
+
 class MealEntry(BaseModel):
     id: str = Field(max_length=60)
-    foodId: str | int
+    foodId: str | int | None = None
+    customName: str | None = Field(default=None, max_length=80)
     servings: float = Field(gt=0, le=50)
+    nutritionAvailable: bool = True
 
 
 class MealDayIn(BaseModel):

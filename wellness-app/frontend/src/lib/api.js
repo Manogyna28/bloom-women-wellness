@@ -129,3 +129,26 @@ export const saveMealsApi = (token, date, meals) =>
     },
     body: JSON.stringify(meals),
   });
+export const predictMenstrualPhaseApi = (symptoms) =>
+  request("/ml/menstrual/predict", {
+    method: "POST",
+    body: JSON.stringify(symptoms),
+  });
+
+
+export const getExportApi = (token) =>
+  request("/export", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+export const deleteTrackedDataApi = (token) =>
+  request("/data", {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+export const deleteAccountApi = (token) =>
+  request("/account", {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });

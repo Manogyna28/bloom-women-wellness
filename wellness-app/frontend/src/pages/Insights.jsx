@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -17,6 +17,7 @@ import {
   FileHeart,
   Heart,
   Info,
+  Brain,
 } from "lucide-react";
 import { foods, foodById, dietAllowed } from "../data/foods.js";
 import { phases } from "../data/phases.js";
@@ -27,13 +28,16 @@ import {
   getDefaultGoals,
   getLogs,
   getAllMeals,
-  getPeriods,
-  getSymptoms,
+  getToken,
   getDismissed,
   dismissInsight,
   clearDismissed,
   todayKey,
 } from "../lib/storage.js";
+import {
+  getPeriods as getPeriodsApi,
+  getSymptomsApi,
+} from "../lib/api.js";
 import {
   addDays,
   daysBetween,
@@ -106,14 +110,42 @@ export default function Insights() {
     food: false,
     name: false,
   });
+  const [periods, setPeriods] = useState([]);
+  const [symptoms, setSymptoms] = useState({});
+const [periodsLoading, setPeriodsLoading] = useState(true);
+const [periodsError, setPeriodsError] = useState("");
+
+useEffect(() => {
+  const loadRecords = async () => {
+    try {
+      const token = getToken();
+
+      if (!token) {
+        throw new Error("Please log in again to load your records.");
+      }
+
+      const [periodData, symptomData] = await Promise.all([
+        getPeriodsApi(token),
+        getSymptomsApi(token),
+      ]);
+
+      setPeriods(Array.isArray(periodData) ? periodData : []);
+      setSymptoms(symptomData || {});
+    } catch (error) {
+      setPeriodsError(error.message || "Could not load your records.");
+    } finally {
+      setPeriodsLoading(false);
+    }
+  };
+
+  loadRecords();
+}, []);
 
   const today = todayKey();
 
   const data = useMemo(() => {
     const logs = getLogs();
     const meals = getAllMeals();
-    const periods = getPeriods();
-    const symptoms = getSymptoms();
 
     const last = (n) => Array.from({ length: n }, (_, i) => addDays(today, -(n - 1 - i)));
     const week = last(7);
@@ -125,8 +157,10 @@ export default function Insights() {
     const waterDays = week.filter((d) => L(d).water > 0);
     const activeDays = week.filter((d) => L(d).activity > 0);
     const moodDays = week.filter((d) => L(d).mood);
+    const stressDays = week.filter((d) => Number(L(d).stress) > 0);
+    const highStressDays = stressDays.filter((d) => Number(L(d).stress) >= 7);
     const loggedDays = week.filter(
-      (d) => L(d).sleep || L(d).water || L(d).activity || L(d).mood || L(d).energy
+      (d) => L(d).sleep || L(d).water || L(d).activity || L(d).mood || L(d).energy || L(d).stress
     ).length;
 
     const lowSleep = sleepDays.filter((d) => L(d).sleep < goals.sleep).length;
@@ -156,6 +190,7 @@ export default function Insights() {
       { id: "water", label: "Water", icon: Droplets, tint: "bg-sky-100 text-sky-500", ok: waterDays.length >= 3, detail: `${waterDays.length} of 7 days` },
       { id: "activity", label: "Activity", icon: Footprints, tint: "bg-emerald-100 text-emerald-500", ok: activeDays.length >= 3, detail: `${activeDays.length} of 7 days` },
       { id: "mood", label: "Mood", icon: Smile, tint: "bg-amber-100 text-amber-500", ok: moodDays.length >= 3, detail: `${moodDays.length} of 7 days` },
+      { id: "stress", label: "Stress", icon: Brain, tint: "bg-rose-100 text-rose-500", ok: stressDays.length >= 3, detail: `${stressDays.length} of 7 days` },
       { id: "cycle", label: "Cycle", icon: CalendarHeart, tint: "bg-rose-100 text-rose-500", ok: periods.length >= 1, detail: `${periods.length} period${periods.length === 1 ? "" : "s"}` },
     ];
 
@@ -238,7 +273,32 @@ export default function Insights() {
       });
     }
 
-    if (moodDays.length >= 3 && lowMood >= 3) {
+    if (stressDays.length >= 3 && highStressDays.length >= Math.ceil(stressDays.length / 2)) {
+      out.push({
+        id: "stress-high",
+        icon: Brain,
+        tint: "bg-rose-100 text-rose-500",
+        title: "Make a little room to unwind",
+        tip: "Try a short break, gentle breathing, a walk, or talking with someone you trust. If stress feels overwhelming or continues, consider reaching out for support.",
+        why: `You recorded a stress level of 7 or higher on ${highStressDays.length} of ${stressDays.length} days you logged this week.`,
+      });
+    }
+
+    const highStressLowMoodDays = week.filter(
+      (d) => Number(L(d).stress) >= 7 && ["sad", "frustrated"].includes(L(d).mood)
+    ).length;
+    if (highStressLowMoodDays >= 2) {
+      out.push({
+        id: "stress-mood",
+        icon: Smile,
+        tint: "bg-amber-100 text-amber-500",
+        title: "Notice how stress and mood feel together",
+        tip: "Your entries show these on some of the same days. A pause, a calming activity, or a conversation with someone supportive may help.",
+        why: `You logged both high stress (7 or above) and a sad or frustrated mood on ${highStressLowMoodDays} days this week. This is a pattern in your entries, not a diagnosis.`,
+      });
+    }
+
+    if (moodDays.length >= 3 && lowMood >= 3)
       out.push({
         id: "mood-low",
         icon: Smile,
@@ -247,7 +307,6 @@ export default function Insights() {
         tip: "A short break, some fresh air, music or a chat with someone you trust can help. If low moods last or feel heavy, please talk to a trusted adult or a doctor.",
         why: `${lowMood} of your ${moodDays.length} mood entries this week were sad or frustrated. This isn't a diagnosis.`,
       });
-    }
 
     if (lowEnergyDays.length >= 2 && lowEnergyShortSleep >= 2) {
       out.push({
@@ -260,30 +319,26 @@ export default function Insights() {
       });
     }
 
-    if (phase) {
+       if (phase) {
       const info = phases[phase.key];
       const ideas = info.foods
         .filter((f) => !f.a.some((x) => allergies.includes(x)))
         .slice(0, 3)
         .map((f) => f.n);
+
       out.push({
         id: `cycle-${phase.key}`,
         icon: CalendarHeart,
         tint: "bg-rose-100 text-rose-500",
-        title: `${info.label}: ${info.intro}`,
-        tip: `Food ideas: ${ideas.join(", ")}.`,
-        why: `From your recorded dates, you may be on day ${phase.day} of about ${phase.len}. Estimates can be off, especially if your cycles change.`,
-      });
-    }
-
-    if (summary?.irregular) {
-      out.push({
-        id: "irregular",
-        icon: CalendarHeart,
-        tint: "bg-amber-100 text-amber-500",
-        title: "Your cycle lengths have varied",
-        tip: "Keep logging so the picture gets clearer. Cycles are often irregular in the first years after they begin. If you're worried, a doctor can help.",
-        why: "Your recorded cycle lengths differ by more than a week.",
+        title:
+          phase.day > phase.len
+            ? "Your cycle is taking longer than expected"
+            : `${info.label}: ${info.intro}`,
+        tip:
+          phase.day > phase.len
+            ? "Your recorded dates show that this cycle has gone beyond its estimated length. Keep tracking your dates. If you are concerned about the delay, consider speaking with a healthcare professional."
+            : `Food ideas: ${ideas.join(", ")}.`,
+        why: `Based on your recorded dates, this estimate places you around day ${phase.day} of a cycle estimated at ${phase.len} days. Cycle estimates can vary.`,
       });
     }
 
@@ -309,12 +364,14 @@ export default function Insights() {
       activity: activeDays.length ? Math.round(mean(activeDays.map((d) => L(d).activity))) : null,
       foodDays: food.foodDays,
       topMood,
+      stress: stressDays.length ? round1(mean(stressDays.map((d) => Number(L(d).stress)))) : null,
     };
 
     // ----- doctor summary data (last 30 days / all periods) -----
     const mSleep = month.filter((d) => L(d).sleep > 0);
     const mWater = month.filter((d) => L(d).water > 0);
     const mActive = month.filter((d) => L(d).activity > 0);
+    const mStress = month.filter((d) => Number(L(d).stress) > 0);
     const mMoods = {};
     month.forEach((d) => {
       if (L(d).mood) mMoods[L(d).mood] = (mMoods[L(d).mood] || 0) + 1;
@@ -322,13 +379,16 @@ export default function Insights() {
     const mFood = foodStats(month, meals);
 
     const symCounts = {};
-    const symStrong = {};
-    Object.values(symptoms).forEach((day) =>
-      Object.entries(day).forEach(([id, lvl]) => {
-        symCounts[id] = (symCounts[id] || 0) + 1;
-        if (lvl === 3) symStrong[id] = (symStrong[id] || 0) + 1;
-      })
-    );
+const symStrong = {};
+
+Object.entries(symptoms)
+  .filter(([date]) => month.includes(date))
+  .forEach(([, day]) =>
+    Object.entries(day).forEach(([id, lvl]) => {
+      symCounts[id] = (symCounts[id] || 0) + 1;
+      if (lvl === 3) symStrong[id] = (symStrong[id] || 0) + 1;
+    })
+  );
 
     const lens = cycleLengths(periods);
     const doctor = {
@@ -344,18 +404,22 @@ export default function Insights() {
         .slice(0, 6)
         .map(([id, n]) => ({ label: symptomLabels[id] || id, n, strong: symStrong[id] || 0 })),
       life: {
-        days: month.filter((d) => L(d).sleep || L(d).water || L(d).activity || L(d).mood).length,
+        days: month.filter((d) => L(d).sleep || L(d).water || L(d).activity || L(d).mood || L(d).stress).length,
         sleep: mSleep.length ? round1(mean(mSleep.map((d) => L(d).sleep))) : null,
         water: mWater.length ? round1(mean(mWater.map((d) => L(d).water))) : null,
         activity: mActive.length ? Math.round(mean(mActive.map((d) => L(d).activity))) : null,
-        moods: mMoods,
+stress: mStress.length
+  ? round1(mean(mStress.map((d) => Number(L(d).stress))))
+  : null,
+highStressDays: mStress.filter((d) => Number(L(d).stress) >= 7).length,
+stressDays: mStress.length,
+moods: mMoods,
       },
       food: mFood,
     };
 
     return { areas, suggestions: out, snapshot, doctor };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [periods, symptoms]);
 
   const isHidden = (id) => dismissed[id] && daysBetween(dismissed[id], today) < 7;
   const visible = data.suggestions.filter((s) => !isHidden(s.id));
@@ -368,9 +432,17 @@ export default function Insights() {
   return (
     <div className="space-y-6">
       <div className="print:hidden">
-        <h1 className="text-3xl font-bold text-slate-800">Insights</h1>
-        <p className="text-slate-400">Friendly notes based only on what you've logged.</p>
-      </div>
+  <h1 className="text-3xl font-bold text-slate-800">Insights</h1>
+  <p className="text-slate-400">Friendly notes based only on what you've logged.</p>
+
+  {periodsLoading && (
+    <p className="text-sm text-slate-500">Loading your cycle records...</p>
+  )}
+
+  {periodsError && (
+    <p className="text-sm text-rose-500">{periodsError}</p>
+  )}
+</div>
 
       {/* Data check */}
       <div className="card print:hidden">
@@ -378,7 +450,7 @@ export default function Insights() {
         <p className="text-sm text-slate-400">
           {enoughAreas === 0
             ? "Log a few days and your insights will start to appear."
-            : `${enoughAreas} of 6 areas have enough entries to look at.`}
+            : `${enoughAreas} of 7 areas have enough entries to look at.`}
         </p>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {data.areas.map((a) => (
@@ -397,7 +469,7 @@ export default function Insights() {
       </div>
 
       {/* Snapshot */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5 print:hidden">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6 print:hidden">
         <div className="card !p-5">
           <p className="text-xs font-medium text-slate-400">Avg sleep</p>
           <p className="mt-1 text-lg font-bold text-indigo-500">
@@ -423,6 +495,12 @@ export default function Insights() {
         <div className="card col-span-2 !p-5 lg:col-span-1">
           <p className="text-xs font-medium text-slate-400">Most common mood</p>
           <p className="mt-1 text-2xl">{data.snapshot.topMood ? moods[data.snapshot.topMood] : "–"}</p>
+        </div>
+        <div className="card !p-5">
+          <p className="text-xs font-medium text-slate-400">Avg stress</p>
+          <p className="mt-1 text-lg font-bold text-rose-500">
+            {data.snapshot.stress != null ? `${data.snapshot.stress}/10` : "–"}
+          </p>
         </div>
       </div>
 
@@ -486,7 +564,7 @@ export default function Insights() {
       </div>
 
       {/* Doctor-Ready Summary */}
-      <div>
+      <div className="contents">
         <div className="mb-3 flex items-center gap-2 print:hidden">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-100 text-emerald-500">
             <FileHeart size={18} />
@@ -503,7 +581,7 @@ export default function Insights() {
             {[
               ["cycle", "Cycle"],
               ["symptoms", "Symptoms"],
-              ["lifestyle", "Sleep, water, activity & mood"],
+              ["lifestyle", "Sleep, water, activity, mood & stress"],
               ["food", "Food"],
               ["name", "My name"],
             ].map(([key, label]) => (
@@ -526,7 +604,10 @@ export default function Insights() {
         </div>
 
         {/* The printable page */}
-        <section className="rounded-3xl bg-white p-6 shadow-soft print:rounded-none print:p-0 print:shadow-none">
+        <section
+  id="doctor-print"
+  className="rounded-3xl bg-white p-6 shadow-soft print:rounded-none print:p-0 print:shadow-none"
+>
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <div>
               <p className="flex items-center gap-2 text-xl font-bold text-lav-600">
@@ -605,6 +686,11 @@ export default function Insights() {
                 <li>
                   Average activity (on active days):{" "}
                   {doctor.life.activity ? `${doctor.life.activity} minutes` : "not recorded"}
+                </li>
+                <li>
+                  Average stress (on logged stress days):{" "}
+                  {doctor.life.stress != null ? `${doctor.life.stress}/10` : "not recorded"}
+                  {doctor.life.stressDays ? ` · ${doctor.life.highStressDays} of ${doctor.life.stressDays} days were 7 or higher` : ""}
                 </li>
                 <li>
                   Moods:{" "}

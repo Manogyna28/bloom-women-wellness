@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import models  # noqa: F401  (registers the tables)
 from .config import CORS_ORIGINS
 from .database import Base, engine
-from .routers import account, auth, cycle, logs, meals
+from .routers import account, auth, cycle, logs, meals, menstrual_ml, sleep_ml
 
 Base.metadata.create_all(bind=engine)
 
@@ -23,7 +23,8 @@ app.include_router(logs.router)
 app.include_router(cycle.router)
 app.include_router(meals.router)
 app.include_router(account.router)
-
+app.include_router(menstrual_ml.router)
+app.include_router(sleep_ml.router)
 
 @app.get("/health")
 def health():

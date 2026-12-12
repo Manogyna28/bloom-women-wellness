@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -17,15 +17,17 @@ import {
 import {
   getAccount,
   getProfile,
+  getMeals,
   getDefaultGoals,
   getTodayLog,
   updateTodayLog,
-  getPeriods,
-  addPeriod,
   todayKey,
+  getToken,
 } from "../lib/storage.js";
 import { getPhase } from "../lib/cycle.js";
+import { getPeriods as getPeriodsApi, addPeriodApi } from "../lib/api.js";
 import { phases } from "../data/phases.js";
+import { foodById } from "../data/foods.js";
 
 /* ---------- helpers ---------- */
 
@@ -97,8 +99,24 @@ export default function Dashboard() {
   const discreet = !!profile?.discreet;
 
   const [log, setLog] = useState(getTodayLog());
-  const [periods, setPeriods] = useState(getPeriods());
+  const [periods, setPeriods] = useState([]);
   const [dateInput, setDateInput] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const loadPeriods = async () => {
+      const token = getToken();
+      if (!token) return;
+      try {
+        const records = await getPeriodsApi(token);
+        if (active) setPeriods(Array.isArray(records) ? records : []);
+      } catch (error) {
+        console.error("Could not load cycle records for dashboard:", error);
+      }
+    };
+    loadPeriods();
+    return () => { active = false; };
+  }, []);
 
   const patch = (p) => setLog(updateTodayLog(p));
 
@@ -108,9 +126,20 @@ export default function Dashboard() {
     ? phaseInfo.foods.filter((f) => !f.a.some((x) => allergies.includes(x))).slice(0, 4)
     : [];
 
-  const saveLastPeriod = (dateStr) => {
+  const saveLastPeriod = async (dateStr) => {
     if (!dateStr) return;
-    setPeriods(addPeriod(dateStr));
+    const token = getToken();
+    if (!token) {
+      window.alert("Please log in again to save your period date.");
+      return;
+    }
+    try {
+      const updated = await addPeriodApi(token, { start: dateStr });
+      setPeriods(Array.isArray(updated) ? updated : []);
+      setDateInput("");
+    } catch (error) {
+      window.alert(error.message || "Could not save your period date.");
+    }
   };
 
   const waterDone = log.water >= goals.water;
@@ -118,6 +147,33 @@ export default function Dashboard() {
   const activityDone = log.activity >= goals.activity;
 
   const selectedMood = moods.find((m) => m.id === log.mood);
+  // Today's food and nutrition summary
+const todayMeals = getMeals(todayKey()) || {};
+
+const mealEntries = [
+  ...(todayMeals.breakfast || []),
+  ...(todayMeals.lunch || []),
+  ...(todayMeals.snacks || []),
+  ...(todayMeals.dinner || []),
+];
+
+const todayNutrition = mealEntries.reduce(
+  (total, entry) => {
+    const food = entry.foodId ? foodById[entry.foodId] : null;
+
+    if (!food) return total;
+
+    const servings = Number(entry.servings) || 1;
+
+    return {
+      protein: total.protein + food.protein * servings,
+      carbs: total.carbs + food.carbs * servings,
+      fat: total.fat + food.fat * servings,
+      iron: total.iron + food.iron * servings,
+    };
+  },
+  { protein: 0, carbs: 0, fat: 0, iron: 0 }
+);
 
   const teasers = [
     { icon: Flower2, title: "Cycle-Sync Eating", to: "/app/cycle", tint: "bg-rose-100 text-rose-500" },
@@ -264,7 +320,52 @@ export default function Dashboard() {
           </motion.p>
         )}
       </motion.div>
+      {/* Today's Food Summary */}
+      <motion.div custom={6} initial="hidden" animate="show" variants={fadeUp} className="card">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="font-semibold text-slate-800">Today's Food Summary</p>
+            <p className="mt-1 text-sm text-slate-400">
+              {mealEntries.length} food item{mealEntries.length === 1 ? "" : "s"} recorded today
+            </p>
+          </div>
+          <Link
+            to="/app/food"
+            className="flex items-center gap-1 text-sm font-medium text-emerald-600 hover:underline"
+          >
+            View meals <ChevronRight size={14} />
+          </Link>
+        </div>
 
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            { label: "Protein", value: todayNutrition.protein, unit: "g" },
+            { label: "Carbs", value: todayNutrition.carbs, unit: "g" },
+            { label: "Fat", value: todayNutrition.fat, unit: "g" },
+            { label: "Iron", value: todayNutrition.iron, unit: "mg" },
+          ].map((item) => (
+            <div key={item.label} className="rounded-2xl bg-emerald-50 p-3">
+              <p className="text-xs text-slate-500">{item.label}</p>
+              <p className="mt-1 text-xl font-bold text-emerald-700">
+                {item.value.toFixed(1)} {item.unit}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {mealEntries.some((entry) => !entry.foodId) && (
+          <p className="mt-3 text-xs text-slate-400">
+            Custom foods are counted as entries, but their nutrition values are not included.
+          </p>
+        )}
+
+        <Link
+          to="/app/food"
+          className="mt-4 block rounded-full bg-emerald-500 py-2.5 text-center text-sm font-medium text-white transition hover:bg-emerald-600"
+        >
+          Add or manage meals
+        </Link>
+      </motion.div>
       {/* Cycle card */}
       <motion.div custom={5} initial="hidden" animate="show" variants={fadeUp} className="card">
         <div className="flex items-center justify-between gap-3">
@@ -374,7 +475,7 @@ export default function Dashboard() {
           {teasers.map((t, i) => (
             <motion.div
               key={t.title}
-              custom={6 + i}
+              custom={7 + i}
               initial="hidden"
               animate="show"
               variants={fadeUp}

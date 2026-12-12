@@ -36,3 +36,20 @@ Thumbs.db
 # IDE files
 .vscode/
 .idea/
+
+# BLOOM local backups
+backend.zip
+wellness-app/frontend.zip
+
+# ML training datasets and experiment outputs
+backend/ml/data/
+backend/ml/*dataset*.csv
+backend/ml/*cleaned*.csv
+backend/ml/*comparison*.csv
+backend/ml/*validation*.csv
+
+# ML development scripts (not needed to run the deployed API)
+backend/ml/train_*.py
+backend/ml/check_*.py
+backend/ml/compare_*.py
+backend/ml/validate_*.py
