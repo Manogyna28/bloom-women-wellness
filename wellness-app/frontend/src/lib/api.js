@@ -152,3 +152,9 @@ export const deleteAccountApi = (token) =>
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });
+
+export const predictStressApi = (data) =>
+  request("/predict-stress", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });

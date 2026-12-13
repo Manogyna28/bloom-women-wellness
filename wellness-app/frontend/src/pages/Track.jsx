@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
+import { predictStressApi } from "../lib/api.js";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -429,6 +430,186 @@ function PredictCard({ sleepDuration, averageSleep }) {
     </div>
   );
 }
+
+const stressQuestions = [
+  {
+    key: "year_of_study",
+    label: "Which year of study are you in?",
+    options: ["First year", "Second year", "Third year", "Graduate student"],
+  },
+  {
+    key: "difficulty_falling_asleep",
+    label: "How often do you have difficulty falling asleep?",
+    options: ["Never", "Rarely (1-2 times a week)", "Sometimes (3-4 times a week)", "Often (5-6 times a week)", "Every night"],
+  },
+  {
+    key: "sleep_duration",
+    label: "How many hours do you usually sleep?",
+    options: ["Less than 4 hours", "4-5 hours", "6-7 hours", "7-8 hours", "More than 8 hours"],
+  },
+  {
+    key: "night_waking",
+    label: "How often do you wake up during the night?",
+    options: ["Never", "Rarely (1-2 times a week)", "Sometimes (3-4 times a week)", "Often (5-6 times a week)", "Every night"],
+  },
+  {
+    key: "sleep_quality",
+    label: "How would you rate your sleep quality?",
+    options: ["Very poor", "Poor", "Average", "Good", "Very good"],
+  },
+  {
+    key: "screen_usage",
+    label: "How often do you use electronic devices before sleeping?",
+    options: ["Never", "Rarely (1-2 times a week)", "Sometimes (3-4 times a week)", "Often (5-6 times a week)", "Every night"],
+  },
+  {
+    key: "caffeine_use",
+    label: "How often do you consume caffeine?",
+    options: ["Never", "Rarely (1-2 times a week)", "Sometimes (3-4 times a week)", "Often (5-6 times a week)", "Every day"],
+  },
+  {
+    key: "physical_activity",
+    label: "How often do you engage in physical activity?",
+    options: ["Never", "Rarely (1-2 times a week)", "Sometimes (3-4 times a week)", "Often (5-6 times a week)", "Every day"],
+  },
+];
+
+const initialStressAnswers = {
+  year_of_study: "",
+  difficulty_falling_asleep: "Sometimes (3-4 times a week)",
+  sleep_duration: "",
+  night_waking: "Sometimes (3-4 times a week)",
+  sleep_quality: "Average",
+  screen_usage: "Sometimes (3-4 times a week)",
+  caffeine_use: "",
+  physical_activity: "",
+};
+
+function StressPredictCard() {
+  const [answers, setAnswers] = useState(initialStressAnswers);
+  const [state, setState] = useState({ status: "idle" });
+
+  const updateAnswer = (key, value) => {
+    setAnswers((current) => ({ ...current, [key]: value }));
+    setState({ status: "idle" });
+  };
+
+  const runPrediction = async () => {
+    const missing = Object.values(answers).some((value) => !value);
+
+    if (missing) {
+      setState({
+        status: "error",
+        message: "Please answer all questions.",
+      });
+      return;
+    }
+
+    setState({ status: "loading" });
+
+    try {
+      const result = await predictStressApi(answers);
+      setState({ status: "done", result });
+    } catch (error) {
+      setState({
+        status: "error",
+        message: error.message || "Unable to generate stress prediction.",
+      });
+    }
+  };
+
+  return (
+    <div className="card">
+      <div className="flex items-center gap-3">
+        <span className="grid h-10 w-10 place-items-center rounded-xl bg-rose-100 text-rose-500">
+          <Brain size={20} />
+        </span>
+        <div>
+          <p className="font-semibold text-slate-800">Stress Level Estimation</p>
+          <p className="text-xs text-slate-400">Experimental ML prediction</p>
+        </div>
+      </div>
+
+      <p className="mt-3 text-sm text-slate-500">
+  Answer these four questions to receive an experimental
+  stress estimate. Other model inputs are filled automatically.
+</p>
+
+      <div className="mt-5 grid gap-4 md:grid-cols-2">
+        {stressQuestions
+  .filter((question) =>
+    [
+      "year_of_study",
+      "sleep_duration",
+      "caffeine_use",
+      "physical_activity",
+    ].includes(question.key)
+  )
+  .map((question) => (
+          <label key={question.key} className="block">
+            <span className="mb-2 block text-sm font-medium text-slate-700">
+              {question.label}
+            </span>
+
+            <select
+              value={answers[question.key]}
+              onChange={(e) =>
+                updateAnswer(question.key, e.target.value)
+              }
+              className="w-full rounded-xl border border-lav-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-lav-400"
+            >
+              <option value="">Select an answer</option>
+              {question.options.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+
+      <button
+        onClick={runPrediction}
+        disabled={state.status === "loading"}
+        className="btn-primary mt-5"
+      >
+        {state.status === "loading"
+          ? "Analyzing..."
+          : "Predict Stress Level"}
+      </button>
+
+      {state.status === "done" && (
+        <div className="mt-4 rounded-2xl bg-rose-50 p-4">
+          <p className="font-semibold text-rose-700">
+            Estimated stress level: {state.result.prediction}
+          </p>
+          <p className="mt-2 text-xs text-slate-500">
+            Model: {state.result.model}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Test accuracy:{" "}
+            {(state.result.test_accuracy * 100).toFixed(2)}%
+          </p>
+          <p className="mt-2 text-xs text-slate-500">
+            {state.result.message}
+          </p>
+        </div>
+      )}
+
+      {state.status === "error" && (
+        <p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-600">
+          {state.message}
+        </p>
+      )}
+
+      <p className="mt-3 text-xs text-slate-400">
+        Experimental educational estimate only. Not a mental health diagnosis.
+      </p>
+    </div>
+  );
+}
+
 
 /* ---------- page ---------- */
 
@@ -881,6 +1062,7 @@ export default function Track() {
         sleepDuration={sleepDurationCategory}
         averageSleep={averageLoggedSleep}
       />
+      <StressPredictCard />
 
       {/* Past entries */}
       <div className="card">
