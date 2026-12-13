@@ -108,7 +108,7 @@ export default function Insights() {
     symptoms: true,
     lifestyle: true,
     food: false,
-    name: false,
+    name: true,
   });
   const [periods, setPeriods] = useState([]);
   const [symptoms, setSymptoms] = useState({});

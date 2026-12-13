@@ -314,16 +314,24 @@ export default function Settings() {
       {/* About you */}
       <div className="card space-y-4">
         <p className="font-semibold text-slate-800">About you</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Your name"
-            className="min-w-0 flex-1 rounded-xl border border-lav-200 bg-white px-4 py-2 outline-none focus:border-lav-400"
-          />
-          <button onClick={saveName} className="rounded-full bg-lav-500 px-5 py-2 font-medium text-white transition hover:bg-lav-600 active:scale-95">
-            Save
-          </button>
+        <div className="space-y-2">
+  <label className="block text-sm font-medium text-slate-700">
+    Your name
+  </label>
+  <div className="flex flex-wrap items-center gap-3">
+    <input
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+      placeholder="Enter your name"
+      className="min-w-0 flex-1 rounded-xl border border-lav-200 bg-white px-4 py-2 outline-none focus:border-lav-400"
+    />
+    <button
+      onClick={saveName}
+      className="rounded-full bg-lav-500 px-5 py-2 font-medium text-white transition hover:bg-lav-600 active:scale-95"
+    >
+      Save
+    </button>
+  </div>
         </div>
         <p className="text-sm text-slate-400">Age range: {account.age || "not set"}</p>
         <div className="space-y-2">
