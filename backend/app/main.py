@@ -9,6 +9,9 @@ from .routers import account, auth, cycle, logs, meals, menstrual_ml, sleep_ml
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Bloom API", version="1.0")
+@app.get("/")
+def home():
+    return {"message": "BLOOM API is running successfully"}
 
 app.add_middleware(
     CORSMiddleware,

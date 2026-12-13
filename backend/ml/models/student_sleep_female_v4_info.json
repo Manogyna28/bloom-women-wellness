@@ -1,0 +1,38 @@
+{
+    "version": "V4",
+    "dataset": "student_sleep_dataset.csv",
+    "gender_filter": "Female",
+    "records_used": 305,
+    "input_features": [
+        "4. On average, how many hours of sleep do you get on a typical day?",
+        "3. How often do you have difficulty falling asleep at night?",
+        "5. How often do you wake up during the night and have trouble falling back asleep?",
+        "11. How often do you use electronic devices (e.g., phone, computer) before going to sleep?",
+        "14. How would you describe your stress levels related to academic workload?"
+    ],
+    "target": "6. How would you rate the overall quality of your sleep?",
+    "classes": [
+        "Average",
+        "Good",
+        "Poor",
+        "Very good",
+        "Very poor"
+    ],
+    "selected_model": "Extra Trees",
+    "cross_validation": {
+        "method": "RepeatedStratifiedKFold",
+        "folds": 5,
+        "repeats": 3,
+        "macro_f1_mean": 0.3896902970303818,
+        "macro_f1_std": 0.0658819570000437
+    },
+    "test_accuracy": 0.29508196721311475,
+    "test_macro_f1": 0.2736596868515374,
+    "majority_baseline": {
+        "test_accuracy": 0.2786885245901639,
+        "test_macro_f1": 0.08717948717948718,
+        "cv_macro_f1_mean": 0.08917562724014336
+    },
+    "age_used_for_prediction": false,
+    "note": "Experimental educational estimate only. Not a medical diagnosis."
+}

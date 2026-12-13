@@ -1,0 +1,25 @@
+{
+    "dataset": "student_sleep_dataset.csv",
+    "records_used": 996,
+    "input_features": [
+        "4. On average, how many hours of sleep do you get on a typical day?",
+        "3. How often do you have difficulty falling asleep at night?",
+        "5. How often do you wake up during the night and have trouble falling back asleep?",
+        "11. How often do you use electronic devices (e.g., phone, computer) before going to sleep?",
+        "12. How often do you consume caffeine (coffee, energy drinks) to stay awake or alert?",
+        "13. How often do you engage in physical activity or exercise?",
+        "14. How would you describe your stress levels related to academic workload?"
+    ],
+    "target": "6. How would you rate the overall quality of your sleep?",
+    "classes": [
+        "Average",
+        "Good",
+        "Poor",
+        "Very good",
+        "Very poor"
+    ],
+    "selected_model": "Logistic Regression",
+    "selection_metric": "5-fold cross-validation macro F1",
+    "test_accuracy": 0.27,
+    "test_macro_f1": 0.2543135801010956
+}

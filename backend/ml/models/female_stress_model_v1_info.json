@@ -1,0 +1,22 @@
+{
+    "dataset": "student_sleep_dataset.csv",
+    "gender_filter": "Female",
+    "records_used": 305,
+    "input_features": [
+        "7. How often do you experience difficulty concentrating during lectures or studying due to lack of sleep?",
+        "8. How often do you feel fatigued during the day, affecting your ability to study or attend classes?",
+        "9. How often do you miss or skip classes due to sleep-related issues (e.g., insomnia, feeling tired)?",
+        "10. How would you describe the impact of insufficient sleep on your ability to complete assignments and meet deadlines?"
+    ],
+    "target": "14. How would you describe your stress levels related to academic workload?",
+    "classes": [
+        "Extremely high stress",
+        "High stress",
+        "Low stress",
+        "No stress"
+    ],
+    "selected_model": "Random Forest",
+    "test_accuracy": 0.4098360655737705,
+    "test_macro_f1": 0.28135275295156126,
+    "note": "Experimental academic stress estimate, not a mental health diagnosis."
+}
